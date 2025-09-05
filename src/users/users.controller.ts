@@ -25,7 +25,7 @@ export class UsersController {
 @UseGuards(JwtAuthGuard)
 findAll(@Req() req) {
   console.log('Authenticated user:', req.user);
-  return this.usersService.findAllExcept(req.user.userId); // ✅ Correct path to user ID
+  return this.usersService.findAllExcept(req.user.userId); // Correct path to user ID
 }
 
 

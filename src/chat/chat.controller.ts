@@ -11,7 +11,7 @@ export class ChatController {
   // Send/store a chat message
 @Post('message')
 async sendMessage(@Body() dto: ChatMessageDto, @Request() req) {
-  dto.senderId = req.user.id; // ✅ override senderId
+  dto.senderId = req.user.userId; //  override senderId
   const saved = await this.chatService.storeMessage(dto);
   return { message: 'Message sent', data: saved };
 }

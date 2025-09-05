@@ -5,18 +5,26 @@ import {
   ConnectedSocket,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  WebSocketServer,
 } from '@nestjs/websockets';
-import { Socket } from 'socket.io';
+import { Server, Socket } from 'socket.io';
 import { ChatService } from './chat.service';
 import { ChatMessageDto } from './dto/chat.dto';
+import { GroupService } from 'src/group/group.service';
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: 'http://localhost:3000',
   },
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly groupService: GroupService, // ✅ Inject GroupService
+  ) {}
+
+  @WebSocketServer()
+  server: Server; // ✅ Add server instance to emit messages
 
   // Track connected users using their numeric IDs
   private connectedUsers: Record<number, Socket> = {};
@@ -27,9 +35,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     if (!isNaN(userId)) {
       this.connectedUsers[userId] = socket;
-      console.log(`✅ User connected: ${userId}`);
+      console.log(` User connected: ${userId}`);
     } else {
-      console.warn('❌ Invalid userId on connection');
+      console.warn('Invalid userId on connection');
       socket.disconnect(true);
     }
   }
@@ -40,9 +48,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     );
     if (userId) {
       delete this.connectedUsers[Number(userId)];
-      console.log(`❌ User disconnected: ${userId}`);
+      console.log(`User disconnected: ${userId}`);
     }
   }
+
+  // ----------- PRIVATE CHAT -----------
 
   @SubscribeMessage('send_message')
   async handleMessage(
@@ -54,12 +64,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const recipientSocket = this.connectedUsers[savedMessage.recipientId];
     const senderSocket = this.connectedUsers[savedMessage.senderId];
 
-    // Emit to recipient if online
     if (recipientSocket) {
       recipientSocket.emit('receive_message', savedMessage);
     }
 
-    // Optional: Avoid echo if frontend already shows it locally
     if (senderSocket && senderSocket.id !== client.id) {
       senderSocket.emit('receive_message', savedMessage);
     }
@@ -81,9 +89,39 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return await this.chatService.getMessagesBetweenUsers(user1, user2);
   }
 
-  // Optional: Get list of currently online users (for sidebar)
   @SubscribeMessage('get_online_users')
   handleGetOnlineUsers() {
     return Object.keys(this.connectedUsers).map((id) => Number(id));
+  }
+
+  // ----------- GROUP CHAT -----------
+
+  @SubscribeMessage('join_group')
+  async handleJoinGroup(
+    @MessageBody() data: { groupId: number; userId: number },
+    @ConnectedSocket() client: Socket,
+  ) {
+    await this.groupService.addMember(data.groupId, data.userId);
+    client.join(`group_${data.groupId}`);
+    console.log(`User ${data.userId} joined group ${data.groupId}`);
+    return { event: 'joined_group', groupId: data.groupId };
+  }
+
+  @SubscribeMessage('send_group_message')
+  async handleGroupMessage(
+    @MessageBody() data: { groupId: number; senderId: number; content: string },
+  ) {
+    const savedMessage = await this.groupService.storeMessage(data);
+
+    this.server
+      .to(`group_${data.groupId}`)
+      .emit('receive_group_message', savedMessage);
+
+    return savedMessage;
+  }
+
+  @SubscribeMessage('get_group_messages')
+  async handleGetGroupMessages(@MessageBody() data: { groupId: number }) {
+    return this.groupService.getGroupMessages(data.groupId);
   }
 }

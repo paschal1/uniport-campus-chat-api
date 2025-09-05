@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ChatModule } from './chat/chat.module';
 import { UsersModule } from './users/users.module'; // example other module
 import { ConfigModule } from '@nestjs/config'; // for environment variables
+import { GroupModule } from './group/group.module';
 
 
 @Module({
@@ -22,8 +23,7 @@ import { ConfigModule } from '@nestjs/config'; // for environment variables
     }),
     ChatModule,
     UsersModule,
+    GroupModule,
   ],
-  controllers: [],
-  providers: [],
 })
 export class AppModule {}
